@@ -208,6 +208,43 @@ window.render = function() {
   if (!STATE.data) return;
   document.getElementById('app-view').innerHTML = STATE.tab === 'summary' ? renderSummaryView() : renderServiceView(STATE.tab);
 };
+(function initSwipes() {
+  const tabs = ['apple', 'gismeteo', 'yandex', 'summary'];
+  let sx = 0, sy = 0, ignore = false;
+
+  document.addEventListener('touchstart', e => {
+    if (document.getElementById('sheet-bg').classList.contains('open')) { ignore = true; return; }
+    if (e.target.closest('.cities-bar, .hourly-row, #sum-svg')) { ignore = true; return; }
+    ignore = false;
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+  }, { passive: true });
+
+  document.addEventListener('touchend', e => {
+    if (ignore) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      const cur = tabs.indexOf(STATE.tab);
+      const next = dx < 0 ? cur + 1 : cur - 1;
+      if (next >= 0 && next < tabs.length) {
+        document.querySelector(`.tab-btn[data-tab="${tabs[next]}"]`).click();
+      }
+    }
+  }, { passive: true });
+})();
+let lastFetchTs = Date.now();
+const origLoad = loadWeather;
+window.loadWeather = async function() {
+  lastFetchTs = Date.now();
+  return origLoad();
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - lastFetchTs > 15 * 60 * 1000) {
+    loadWeather();
+  }
+});
 
 makeAppIcon();
 renderCitiesBar();

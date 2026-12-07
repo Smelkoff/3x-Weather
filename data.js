@@ -41,6 +41,9 @@ function makeAppIcon() {
   });
   const el = document.getElementById('app-icon');
   if (el) el.href = c.toDataURL('image/png');
+    const fav = document.getElementById('fav-icon');
+  if (fav) fav.href = c.toDataURL('image/png');
+
 }
 
 function saveCities() {
