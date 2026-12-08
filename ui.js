@@ -68,13 +68,7 @@ function renderSummaryView() {
   const keys = ['apple','gismeteo','yandex'], hIdx = new Date().getHours();
   const temps = keys.map(k => STATE.data[k].current.temperature_2m);
   const feels = keys.map(k => STATE.data[k].current.apparent_temperature);
-  const winds = keys.map(k => STATE.data[k].current.wind_speed_10m);
-  const gusts = keys.map(k => STATE.data[k].current.wind_gusts_10m ?? STATE.data[k].current.wind_speed_10m);
-  const hums = keys.map(k => STATE.data[k].current.relative_humidity_2m);
-  const press = keys.map(k => STATE.data[k].current.surface_pressure * 0.75006);
-  const uvs = keys.map(k => STATE.data[k].hourly.uv_index?.[hIdx] ?? 0);
-  const vis = keys.map(k => (STATE.data[k].hourly.visibility?.[hIdx] ?? 10000) / 1000);
-  const avgT = avg(temps), spread = Math.max(...temps) - Math.min(...temps), avgUv = avg(uvs);
+  const avgT = avg(temps), spread = Math.max(...temps) - Math.min(...temps);
   const conf = Math.max(55, Math.min(99, Math.round(100 - spread * 8)));
   STATE.fxType = wmoInfo(STATE.data.apple.current.weather_code)[2];
 
@@ -87,9 +81,12 @@ function renderSummaryView() {
   const allMin = Math.min(...STATE.data.apple.daily.temperature_2m_min);
   const allMax = Math.max(...STATE.data.apple.daily.temperature_2m_max);
   const span = Math.max(1, allMax - allMin);
+  const dayLabels = [];
   let daysHtml = '';
   for (let i = 0; i < 7; i++) {
     const dt = new Date(STATE.data.apple.daily.time[i]);
+    const shortD = i === 0 ? 'Сег' : dt.toLocaleDateString('ru-RU',{weekday:'short'});
+    dayLabels.push(shortD);
     const name = i === 0 ? 'Сегодня' : dt.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'});
     const mn = Math.round(avg(keys.map(k => STATE.data[k].daily.temperature_2m_min[i])));
     const mx = Math.round(avg(keys.map(k => STATE.data[k].daily.temperature_2m_max[i])));
@@ -98,19 +95,30 @@ function renderSummaryView() {
     daysHtml += `<div class="day-row" onclick="openDaySheet(${i}, 'summary')"><div class="day-name">${name}</div><div class="day-ico">${dIco}</div><div class="day-pop">${pop>10?pop+'%':''}</div><div class="day-bar-wrap"><span class="t-min">${fmtT(mn)}</span><div class="bar-bg"><div class="bar-fill" style="left:${((mn-allMin)/span)*100}%;width:${Math.max(8,((mx-mn)/span)*100)}%"></div></div><span class="t-max">${fmtT(mx)}</span></div></div>`;
   }
 
+  const daySliceAvg = (fn) => Array.from({length:7}, (_, d) => avg(keys.map(k => {
+    const arr = fn(STATE.data[k], d);
+    return avg(arr);
+  })));
+
+  const hum7 = daySliceAvg((m, d) => m.hourly.relative_humidity_2m.slice(d*24, d*24+24));
+  const press7 = daySliceAvg((m, d) => m.hourly.surface_pressure.slice(d*24, d*24+24).map(v => v * 0.75006));
+  const vis7 = daySliceAvg((m, d) => (m.hourly.visibility?.slice(d*24, d*24+24) || [10000]).map(v => v / 1000));
+  const wind7 = Array.from({length:7}, (_, d) => avg(keys.map(k => STATE.data[k].daily.wind_speed_10m_max[d])));
+  const gust7 = Array.from({length:7}, (_, d) => avg(keys.map(k => STATE.data[k].daily.wind_gusts_10m_max?.[d] ?? STATE.data[k].daily.wind_speed_10m_max[d])));
+  const uv7 = Array.from({length:7}, (_, d) => avg(keys.map(k => STATE.data[k].daily.uv_index_max?.[d] ?? 0)));
+
   return `<div class="hero anim-in" style="padding-bottom:12px"><div style="font-size:11.5px;color:#7dd3fc;font-weight:600;letter-spacing:.6px;margin-bottom:4px">КОНСЕНСУС 3 СЕРВИСОВ • ТОЧНОСТЬ ${conf}%</div><div class="hero-temp">${fmtT(avgT)}</div><div class="hero-hl">Ощущается как ${fmtT(avg(feels))} • Разброс ${spread.toFixed(1)}°</div></div>
     <div class="card anim-in" style="animation-delay:.05s"><div class="sec-title"><span>Отклонение сервисов сейчас</span></div>${devRows}</div>
     <div class="card anim-in" style="animation-delay:.1s"><div class="sec-title"><span>Сравнение на 24 часа</span><span id="scrub-val" style="color:#fff">Нажмите на график</span></div>
       <div class="seg-btns"><button class="seg-btn ${STATE.metric==='temp'?'active':''}" onclick="setMetric('temp')">Темп °</button><button class="seg-btn ${STATE.metric==='pop'?'active':''}" onclick="setMetric('pop')">Осадки %</button><button class="seg-btn ${STATE.metric==='wind'?'active':''}" onclick="setMetric('wind')">Ветер м/с</button></div>
       ${buildChartSvg(hIdx)}</div>
     <div class="card anim-in" style="animation-delay:.15s"><div class="sec-title"><span>Сводка по дням недели</span><span>Детали ↗</span></div>${daysHtml}</div>
-    <div class="grid-2 anim-in" style="animation-delay:.2s">
-      <div class="stat-box"><div class="stat-lbl">☀️ Средний УФ</div><div class="stat-val">${avgUv.toFixed(1)}</div><div class="stat-sub">${uvLabel(avgUv)}</div><div class="uv-bar"><div class="uv-dot" style="left:${Math.min(100,avgUv*9)}%"></div></div></div>
-      <div class="stat-box"><div class="stat-lbl">💨 Ветер и порывы</div><div class="stat-val">${avg(winds).toFixed(1)} м/с</div><div class="stat-sub">Порывы до ${Math.max(...gusts).toFixed(1)} м/с</div></div>
-      <div class="stat-box"><div class="stat-lbl">👁️ Видимость</div><div class="stat-val">${avg(vis).toFixed(1)} км</div><div class="stat-sub">${Math.min(...vis).toFixed(1)}–${Math.max(...vis).toFixed(1)} км</div></div>
-      <div class="stat-box"><div class="stat-lbl">💧 Влажность</div><div class="stat-val">${Math.round(avg(hums))}%</div><div class="stat-sub">${Math.min(...hums)}–${Math.max(...hums)}%</div></div>
-      <div class="stat-box"><div class="stat-lbl">🌡️ Давление</div><div class="stat-val">${Math.round(avg(press))} мм</div><div class="stat-sub">рт. ст.</div></div>
-      <div class="stat-box"><div class="stat-lbl">🎯 Согласие</div><div class="stat-val">${conf}%</div><div class="stat-sub">${spread<1.5?'Высокое':'Есть расхождения'}</div></div>
+    <div class="anim-in" style="animation-delay:.2s">
+      ${buildWeekChart('w_wind', '💨 Макс. ветер и порывы (7 дней)', `${wind7[0].toFixed(1)} / ${gust7[0].toFixed(1)} м/с`, wind7, '#38bdf8', ' м/с', dayLabels, 0, null, gust7)}
+      ${buildWeekChart('w_press', '🌡️ Атмосферное давление (7 дней)', `${Math.round(press7[0])} мм`, press7, '#a78bfa', ' мм', dayLabels, 730, 780, null, 760)}
+      ${buildWeekChart('w_hum', '💧 Влажность воздуха (7 дней)', `${Math.round(hum7[0])}%`, hum7, '#34d399', '%', dayLabels, 0, 100)}
+      ${buildWeekChart('w_uv', '☀️ Макс. УФ-индекс (7 дней)', `${uv7[0].toFixed(1)} (${uvLabel(uv7[0])})`, uv7, '#fbbf24', '', dayLabels, 0, 11)}
+      ${buildWeekChart('w_vis', '👁️ Видимость (7 дней)', `${vis7[0].toFixed(1)} км`, vis7, '#60a5fa', ' км', dayLabels, 0, 25)}
     </div>`;
 }
 function buildChartSvg(hIdx) {
@@ -120,29 +128,109 @@ function buildChartSvg(hIdx) {
   keys.forEach(k => series[k] = STATE.data[k].hourly[field].slice(hIdx, hIdx + len));
   const avgS = Array.from({length:len}, (_,i) => avg(keys.map(k => series[k][i])));
   const allVals = [...avgS, ...series.apple, ...series.gismeteo, ...series.yandex];
-  const minV = Math.min(...allVals) - (STATE.metric==='temp'?1:0), maxV = Math.max(...allVals) + (STATE.metric==='temp'?1:5);
-  const rng = Math.max(1, maxV - minV), W = 320, H = 120;
-  const toPath = arr => arr.map((v, i) => `${i===0?'M':'L'}${((i/(len-1))*W).toFixed(1)},${(H-12-((v-minV)/rng)*(H-24)).toFixed(1)}`).join(' ');
-  window._chartMeta = { hIdx, len, series, avgS, W, H };
-  return `<svg id="sum-svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:130px;overflow:visible;touch-action:pan-y" onpointermove="scrubChart(event)" onpointerdown="scrubChart(event)">
+  const minV = STATE.metric === 'pop' ? 0 : Math.floor(Math.min(...allVals) - 1);
+  const maxV = STATE.metric === 'pop' ? 100 : Math.ceil(Math.max(...allVals) + 1);
+  const rng = Math.max(1, maxV - minV), W = 320, H = 132, L = 28, R = 8, T = 10, B = 20;
+  const pW = W - L - R, pH = H - T - B;
+  const toX = i => L + (i / (len - 1)) * pW;
+  const toY = v => T + pH - ((v - minV) / rng) * pH;
+  const toPath = arr => arr.map((v, i) => `${i===0?'M':'L'}${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ');
+  const midV = Math.round((minV + maxV) / 2);
+  const unit = STATE.metric === 'temp' ? '°' : (STATE.metric === 'pop' ? '%' : '');
+  const fmtAx = v => STATE.metric === 'temp' ? (v > 0 ? `+${v}°` : `${v}°`) : `${v}${unit}`;
+
+  let grid = '';
+  [minV, midV, maxV].forEach(val => {
+    const y = toY(val).toFixed(1);
+    grid += `<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" class="svg-grid"/>
+      <text x="${L-4}" y="${Number(y)+3}" text-anchor="end" class="svg-axis">${fmtAx(val)}</text>`;
+  });
+  [0, 6, 12, 18, 23].forEach(idx => {
+    const x = toX(idx).toFixed(1);
+    const lbl = idx === 0 ? 'Сейчас' : STATE.data.apple.hourly.time[hIdx + idx].slice(11,16);
+    grid += `<text x="${x}" y="${H-4}" text-anchor="middle" class="svg-axis">${lbl}</text>`;
+  });
+
+  window._chartMeta = { hIdx, len, series, avgS, L, pW, T, pH };
+  return `<svg id="sum-svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:142px;overflow:visible;touch-action:pan-y" onpointermove="scrubChart(event)" onpointerdown="scrubChart(event)">
+    ${grid}
     <path d="${toPath(series.apple)}" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4,3"/>
     <path d="${toPath(series.gismeteo)}" fill="none" stroke="#34d399" stroke-width="1.6" stroke-dasharray="4,3"/>
     <path d="${toPath(series.yandex)}" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4,3"/>
     <path d="${toPath(avgS)}" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
-    <line id="scrub-line" x1="0" y1="0" x2="0" y2="${H}" stroke="rgba(255,255,255,.6)" stroke-width="1.5" visibility="hidden"/>
-  </svg>`;
+    <line id="scrub-line" x1="0" y1="${T}" x2="0" y2="${T+pH}" stroke="rgba(255,255,255,.7)" stroke-width="1.5" visibility="hidden"/>
+  </svg>
+  <div style="display:flex;justify-content:center;gap:14px;font-size:11px;margin-top:6px;color:var(--muted)">
+    <span><b style="color:#fff">━</b> Среднее</span><span><b style="color:#38bdf8">┅</b> Apple</span><span><b style="color:#34d399">┅</b> Gismeteo</span><span><b style="color:#fbbf24">┅</b> Яндекс</span>
+  </div>`;
 }
 
 window.scrubChart = function(e) {
   const m = window._chartMeta; if (!m) return;
   const rect = document.getElementById('sum-svg').getBoundingClientRect();
-  const idx = Math.round(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * (m.len - 1));
-  const x = (idx / (m.len - 1)) * m.W;
+  const relX = ((e.clientX - rect.left) / rect.width) * 320;
+  const idx = Math.round(Math.max(0, Math.min(1, (relX - m.L) / m.pW)) * (m.len - 1));
+  const x = m.L + (idx / (m.len - 1)) * m.pW;
   const line = document.getElementById('scrub-line');
   line.setAttribute('x1', x); line.setAttribute('x2', x); line.setAttribute('visibility', 'visible');
   const hr = STATE.data.apple.hourly.time[m.hIdx + idx].slice(11,16);
   const f = v => STATE.metric === 'temp' ? fmtT(v) : Math.round(v) + (STATE.metric==='pop'?'%':' м/с');
   document.getElementById('scrub-val').textContent = `${hr} • Ср:${f(m.avgS[idx])} (A:${f(m.series.apple[idx])} G:${f(m.series.gismeteo[idx])} Я:${f(m.series.yandex[idx])})`;
+};
+
+window._wCharts = {};
+function buildWeekChart(id, title, defVal, arr, color, unit, labels, fMin, fMax, arr2, refVal) {
+  const all = arr2 ? [...arr, ...arr2] : arr;
+  const minV = fMin != null ? Math.min(fMin, Math.floor(Math.min(...all))) : Math.floor(Math.min(...all) - 2);
+  const maxV = fMax != null ? Math.max(fMax, Math.ceil(Math.max(...all))) : Math.ceil(Math.max(...all) + 2);
+  const rng = Math.max(1, maxV - minV), W = 320, H = 96, L = 30, R = 10, T = 8, B = 18;
+  const pW = W - L - R, pH = H - T - B;
+  const toX = i => L + (i / 6) * pW;
+  const toY = v => T + pH - ((v - minV) / rng) * pH;
+  const path = arr.map((v, i) => `${i===0?'M':'L'}${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ');
+  const area = `${path} L${toX(6).toFixed(1)},${T+pH} L${toX(0).toFixed(1)},${T+pH} Z`;
+  const path2 = arr2 ? arr2.map((v, i) => `${i===0?'M':'L'}${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ') : '';
+
+  let grid = '';
+  [minV, Math.round((minV + maxV) / 2), maxV].forEach(v => {
+    const y = toY(v).toFixed(1);
+    grid += `<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" class="svg-grid"/><text x="${L-4}" y="${Number(y)+3}" text-anchor="end" class="svg-axis">${v}</text>`;
+  });
+  if (refVal != null && refVal > minV && refVal < maxV) {
+    const ry = toY(refVal).toFixed(1);
+    grid += `<line x1="${L}" y1="${ry}" x2="${W-R}" y2="${ry}" stroke="rgba(251,191,36,.45)" stroke-width="1" stroke-dasharray="3,2"/>`;
+  }
+  labels.forEach((lbl, i) => {
+    grid += `<text x="${toX(i).toFixed(1)}" y="${H-3}" text-anchor="middle" class="svg-axis">${lbl}</text>`;
+  });
+  const dots = arr.map((v, i) => `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="3" fill="${color}"/>`).join('');
+
+  window._wCharts[id] = { arr, arr2, unit, labels, L, pW, T, pH, color };
+  return `<div class="w-card">
+    <div class="w-head"><span class="w-title">${title}</span><span class="w-val" id="val_${id}">${defVal}</span></div>
+    <svg id="svg_${id}" viewBox="0 0 ${W} ${H}" style="width:100%;height:102px;overflow:visible;touch-action:pan-y" onpointerdown="scrubWeek(event,'${id}')" onpointermove="scrubWeek(event,'${id}')">
+      ${grid}
+      <path d="${area}" fill="${color}" opacity=".16"/>
+      ${path2 ? `<path d="${path2}" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="3,3"/>` : ''}
+      <path d="${path}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>
+      ${dots}
+      <line id="ln_${id}" x1="0" y1="${T}" x2="0" y2="${T+pH}" stroke="#fff" stroke-width="1.4" visibility="hidden"/>
+    </svg>
+  </div>`;
+}
+
+window.scrubWeek = function(e, id) {
+  const m = window._wCharts[id]; if (!m) return;
+  const rect = document.getElementById('svg_' + id).getBoundingClientRect();
+  const relX = ((e.clientX - rect.left) / rect.width) * 320;
+  const idx = Math.round(Math.max(0, Math.min(1, (relX - m.L) / m.pW)) * 6);
+  const x = m.L + (idx / 6) * m.pW;
+  const ln = document.getElementById('ln_' + id);
+  ln.setAttribute('x1', x); ln.setAttribute('x2', x); ln.setAttribute('visibility', 'visible');
+  const v = m.arr[idx];
+  const vStr = id === 'w_press' || id === 'w_hum' ? Math.round(v) + m.unit : v.toFixed(1) + m.unit;
+  const extra = m.arr2 ? ` (порывы ${m.arr2[idx].toFixed(1)} м/с)` : '';
+  document.getElementById('val_' + id).textContent = `${m.labels[idx]}: ${vStr}${extra}`;
 };
 
 window.setMetric = m => { STATE.metric = m; render(); };
@@ -204,47 +292,34 @@ document.querySelectorAll('.tab-btn').forEach((btn, idx) => {
   };
 });
 
+(function initSwipes() {
+  const tabs = ['summary', 'apple', 'gismeteo', 'yandex'];
+  let sx = 0, sy = 0, ignore = false;
+  document.addEventListener('touchstart', e => {
+    if (document.getElementById('sheet-bg').classList.contains('open') || e.target.closest('.cities-bar, .hourly-row, svg')) { ignore = true; return; }
+    ignore = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (ignore) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      const next = tabs.indexOf(STATE.tab) + (dx < 0 ? 1 : -1);
+      if (next >= 0 && next < tabs.length) document.querySelector(`.tab-btn[data-tab="${tabs[next]}"]`).click();
+    }
+  }, { passive: true });
+})();
+
+let lastFetchTs = Date.now();
+const origLoad = loadWeather;
+window.loadWeather = async function() { lastFetchTs = Date.now(); return origLoad(); };
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - lastFetchTs > 15 * 60 * 1000) loadWeather();
+});
+
 window.render = function() {
   if (!STATE.data) return;
   document.getElementById('app-view').innerHTML = STATE.tab === 'summary' ? renderSummaryView() : renderServiceView(STATE.tab);
 };
-(function initSwipes() {
-  const tabs = ['apple', 'gismeteo', 'yandex', 'summary'];
-  let sx = 0, sy = 0, ignore = false;
-
-  document.addEventListener('touchstart', e => {
-    if (document.getElementById('sheet-bg').classList.contains('open')) { ignore = true; return; }
-    if (e.target.closest('.cities-bar, .hourly-row, #sum-svg')) { ignore = true; return; }
-    ignore = false;
-    sx = e.touches[0].clientX;
-    sy = e.touches[0].clientY;
-  }, { passive: true });
-
-  document.addEventListener('touchend', e => {
-    if (ignore) return;
-    const dx = e.changedTouches[0].clientX - sx;
-    const dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-      const cur = tabs.indexOf(STATE.tab);
-      const next = dx < 0 ? cur + 1 : cur - 1;
-      if (next >= 0 && next < tabs.length) {
-        document.querySelector(`.tab-btn[data-tab="${tabs[next]}"]`).click();
-      }
-    }
-  }, { passive: true });
-})();
-let lastFetchTs = Date.now();
-const origLoad = loadWeather;
-window.loadWeather = async function() {
-  lastFetchTs = Date.now();
-  return origLoad();
-};
-
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && Date.now() - lastFetchTs > 15 * 60 * 1000) {
-    loadWeather();
-  }
-});
 
 makeAppIcon();
 renderCitiesBar();

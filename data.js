@@ -1,5 +1,5 @@
 const STATE = {
-  tab: 'apple',
+  tab: 'summary',
   metric: 'temp',
   cities: JSON.parse(localStorage.getItem('w3_cities') || '[{"id":"gps","name":"Рядом","gps":true},{"id":"msk","name":"Москва","lat":55.7558,"lon":37.6173},{"id":"spb","name":"Санкт-Петербург","lat":59.9343,"lon":30.3351}]'),
   activeId: localStorage.getItem('w3_active') || 'msk',
@@ -39,11 +39,9 @@ function makeAppIcon() {
   ['#fff', '#38bdf8', '#fc3f1d'].forEach((col, i) => {
     x.fillStyle = col; x.beginPath(); x.arc(66 + i * 24, 146, 8, 0, Math.PI * 2); x.fill();
   });
-  const el = document.getElementById('app-icon');
-  if (el) el.href = c.toDataURL('image/png');
-    const fav = document.getElementById('fav-icon');
-  if (fav) fav.href = c.toDataURL('image/png');
-
+  const url = c.toDataURL('image/png');
+  const el = document.getElementById('app-icon'); if (el) el.href = url;
+  const fav = document.getElementById('fav-icon'); if (fav) fav.href = url;
 }
 
 function saveCities() {
@@ -72,11 +70,11 @@ async function fetchModel(lat, lon, modelId) {
   const h = 'api.' + 'open-meteo.' + 'com';
   const cVars = 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,surface_pressure';
   const hVars = isEcmwf
-    ? 'temperature_2m,weather_code,wind_speed_10m,visibility,uv_index'
-    : 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m,visibility,uv_index';
+    ? 'temperature_2m,relative_humidity_2m,surface_pressure,weather_code,wind_speed_10m,visibility,uv_index'
+    : 'temperature_2m,relative_humidity_2m,surface_pressure,precipitation_probability,weather_code,wind_speed_10m,visibility,uv_index';
   const dVars = isEcmwf
-    ? 'weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,uv_index_max'
-    : 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max';
+    ? 'weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max'
+    : 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max';
   const url = `https://${h}/v1/forecast?latitude=${lat}&longitude=${lon}&models=${modelId}&current=${cVars}&hourly=${hVars}&daily=${dVars}&wind_speed_unit=ms&timezone=auto&forecast_days=7`;
   const r = await fetch(url);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
