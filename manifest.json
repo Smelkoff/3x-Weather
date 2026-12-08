@@ -1,0 +1,16 @@
+{
+  "name": "Погода 3× — Сводка прогнозов",
+  "short_name": "Погода 3×",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#09132c",
+  "theme_color": "#09132c",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
