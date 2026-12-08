@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Погода 3×">
 <link id="app-icon" rel="apple-touch-icon">
 <link id="fav-icon" rel="icon" type="image/png">
+<link rel="manifest" href="manifest.json">  
 <title>Погода 3× — Сводка прогнозов</title>
 <style>
 :root{--glass:rgba(255,255,255,.11);--glass-hi:rgba(255,255,255,.19);--border:rgba(255,255,255,.22);--shine:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.06);--txt:#fff;--muted:rgba(255,255,255,.64);--spring:cubic-bezier(.22,1,.36,1)}
@@ -128,5 +129,6 @@ header{display:flex;justify-content:space-between;align-items:center;margin-bott
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet-body"></div></div>
 <script src="data.js?v=7"></script>
 <script src="ui.js?v=7"></script>
+<script>if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
